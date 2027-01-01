@@ -1,0 +1,31 @@
+{
+  "name": "waypost-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "GraphQL API for writing, publishing, comparing and teaching care pathways. Node, TypeScript and PostgreSQL.",
+  "author": "Arham Jamshaid",
+  "license": "MIT",
+  "scripts": {
+    "dev": "tsx watch src/node.ts",
+    "start": "tsx src/node.ts",
+    "demo": "tsx src/demo.ts",
+    "check": "tsc --noEmit && prettier --check src test",
+    "format": "prettier --write src test",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@electric-sql/pglite": "^0.6.4",
+    "graphql": "^16.16.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "prettier": "^3.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
+  }
+}
