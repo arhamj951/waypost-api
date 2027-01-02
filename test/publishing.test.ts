@@ -1,3 +1,4 @@
+import { written } from '../src/jobs';
 import { describe, expect, it } from 'vitest';
 import { db, draft, founder, join, names, newKey, publish, PUBLISH, ready, save, settle, step } from './helpers';
 
@@ -135,7 +136,7 @@ describe('publishing', () => {
     await publish(p, i, { reviewOn: soon, remindDays: [30, 7, 1], remindUsers: [p.id] });
     await settle();
     expect((await p.ok('{ notices { text } }')).notices.map((n: any) => n.text)).toEqual([
-      `"Welcome visit" is due for review on ${soon}.`,
+      `"Welcome visit" is due for review on ${written(soon)}.`,
     ]);
   });
   it('finishes a run that stopped halfway', async () => {
