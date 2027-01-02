@@ -302,7 +302,8 @@ else {
       },
       step('spacer', 'Offer a spacer', 960, 890, { colour: 'blue', text: 'It makes an inhaler easier to use.' }),
     ],
-    arrows: [arrow('spacer', 'doctor')],
+    arrows: [arrow('better', 'spacer', 'No', { fromSide: 'right', toSide: 'left' }), arrow('spacer', 'doctor')],
+    removedArrows: ['better-doctor'],
   });
   const quiz = (await admin('query($i: Int!) { suggestQuestions(itemId: $i) }', { i: review })).suggestQuestions.slice(
     0,
