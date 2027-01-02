@@ -1,8 +1,12 @@
 import { mkdirSync } from 'node:fs';
+import { useWriter } from './ask';
+import { claudeWriter } from './claude';
 import { openLocal, openServer } from './db';
 import { makeServer } from './http';
 import { work } from './jobs';
 
+// Without AI, Ask shows the matching passages themselves.
+if (process.env.ANTHROPIC_API_KEY || process.env.WAYPOST_AI === 'on') useWriter(claudeWriter());
 const url = process.env.DATABASE_URL;
 if (!url) mkdirSync('data', { recursive: true });
 const db = url ? await openServer(url) : await openLocal('data/postgres');

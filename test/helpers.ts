@@ -117,3 +117,5 @@ export async function ready(p: Person, name?: string) {
   await save(p, id, 1, { steps: [step('a')] });
   return id;
 }
+export const notices = async (p: Person): Promise<string[]> =>
+  (await p.ok('{ notices { text } }')).notices.map((n: any) => n.text);
