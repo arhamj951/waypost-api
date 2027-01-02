@@ -3,9 +3,11 @@ import { Problem } from './accounts';
 import type { Ctx, Module } from './context';
 import { history } from './history';
 import { library } from './library';
+import { notices } from './notices';
+import { publishing } from './publishing';
 import { team } from './team';
 
-const MODULES: Module[] = [team, library, history];
+const MODULES: Module[] = [team, library, history, notices, publishing];
 
 export const schema = buildSchema(MODULES.map((m) => m.types).join('\n'));
 for (const m of MODULES)

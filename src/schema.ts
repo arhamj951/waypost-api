@@ -159,6 +159,62 @@ ${ownOrg('stars', 'select, insert, delete')}
 grant select (can_publish), update (can_publish) on memberships to waypost_app;
 `;
 
+const PUBLISHING = /* sql */ `
+alter table items add column remind_days int[] not null default '{}', add column remind_users int[] not null default '{}';
+create table publish_drafts (
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  user_id int not null references users on delete cascade,
+  answers jsonb not null,
+  at timestamptz not null default now(),
+  primary key (item_id, user_id)
+);
+create table publish_runs (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  user_id int not null references users,
+  key text not null check (length(key) between 8 and 80),
+  kind text not null check (kind in ('PUBLISH','REQUEST')),
+  status text not null check (status in ('SCHEDULED','QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')),
+  answers jsonb not null,
+  scheduled_for timestamptz,
+  started_at timestamptz,
+  finished_at timestamptz,
+  tries int not null default 0,
+  problem text,
+  result jsonb not null default '{}',
+  -- What still has to happen after the release, such as telling people. Each is crossed off in the transaction that does it.
+  todo text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  unique (user_id, key)
+);
+create unique index one_active_run on publish_runs (item_id) where kind = 'PUBLISH' and status in ('SCHEDULED','QUEUED','RUNNING');
+create index runs_waiting on publish_runs (status, scheduled_for);
+create table notices (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  user_id int not null references users on delete cascade,
+  item_id int references items on delete cascade,
+  text text not null,
+  link text not null,
+  read boolean not null default false,
+  at timestamptz not null default now()
+);
+create index notices_user on notices (user_id, org_id, id desc);
+create table reminders_sent (
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  review_on date not null,
+  days int not null,
+  primary key (item_id, review_on, days)
+);
+${ownOrg('publish_drafts', 'select, insert, update, delete')}
+${ownOrg('publish_runs', 'select, insert, update')}
+${ownOrg('notices', 'select, insert, update')}
+${ownOrg('reminders_sent', 'select, insert')}
+`;
+
 /** Turn on row-level security, so waypost_app only reaches rows of the current organisation. */
 function ownOrg(table: string, rights: string) {
   return `alter table ${table} enable row level security;
@@ -167,4 +223,4 @@ grant ${rights} on ${table} to waypost_app;`;
 }
 
 /** Run in order, once each. Add to the end and never edit one that has shipped. */
-export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY];
+export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY, PUBLISHING];

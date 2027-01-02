@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll } from 'vitest';
 import { openLocal, type Db } from '../src/db';
 import { makeServer } from '../src/http';
+import { work } from '../src/jobs';
 import { hashToken, newToken } from '../src/secrets';
 
 export let db: Db;
@@ -97,3 +98,21 @@ export const draft = (p: Person, id: number) =>
   p.ok(`{ version(itemId: ${id}, which: DRAFT) { revision content } }`).then((d) => d.version);
 export const names = (p: Person, args = '') =>
   p.ok(`{ items${args} { name } }`).then((d) => d.items.map((i: any) => i.name));
+
+/** Wait for background work to finish. */
+export const settle = () => work(db);
+let keys = 0;
+export const newKey = () => `test-key-${++keys}`;
+export const PUBLISH = `mutation($i: Int!, $k: String!, $a: JSON!, $r: Int) { publish(itemId: $i, key: $k, answers: $a, replaces: $r) { id status version problem scheduledFor } }`;
+/** Publish and wait for the result. */
+export async function publish(p: Person, i: number, answers: object = {}) {
+  const { id } = (await p.ok(PUBLISH, { i, k: newKey(), a: answers })).publish;
+  await settle();
+  return (await p.ok(`{ publishRun(id: ${id}) { id status version problem } }`)).publishRun;
+}
+/** A pathway with one step, ready to publish. */
+export async function ready(p: Person, name?: string) {
+  const id = await create(p, 'PATHWAY', name);
+  await save(p, id, 1, { steps: [step('a')] });
+  return id;
+}

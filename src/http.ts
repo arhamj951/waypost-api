@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { readSession, SESSION_DAYS } from './accounts';
 import { run } from './api';
 import type { Db } from './db';
+import { work } from './jobs';
 
 const COOKIE = 'waypost_session',
   MAX_BODY = 1_000_000;
@@ -49,6 +50,7 @@ export const makeServer = (db: Db, { secure = false } = {}) =>
           {
             db,
             me,
+            wake: () => void work(db),
             setSession: (t) =>
               res.setHeader(
                 'set-cookie',
