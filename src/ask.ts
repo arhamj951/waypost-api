@@ -4,6 +4,8 @@ import { done, inOrg, iso, type Ctx, type Module } from './context';
 import type { Db, Q } from './db';
 import { followUps, onUnpublish } from './publishing';
 
+const ended = (t = '') => (/[.?!]$/.test(t) ? t : `${t}.`);
+
 export interface Found {
   n: number;
   itemId: number;
@@ -39,7 +41,7 @@ export function passagesOf(c: Content): Passage[] {
       .map((s) => {
         const next = c.arrows
           .filter((a) => a.from === s.id && title.get(a.to))
-          .map((a) => (a.label ? `If "${a.label}": ${title.get(a.to)}.` : `Next: ${title.get(a.to)}.`));
+          .map((a) => (a.label ? `If "${a.label}": ${ended(title.get(a.to))}` : `Next: ${ended(title.get(a.to))}`));
         const lines = [
           s.title,
           s.text,
