@@ -1,7 +1,7 @@
 import type { Db, Q } from './db';
 import { checkPassword, hashPassword, hashToken, newToken } from './secrets';
 
-export type Role = 'ADMIN' | 'EDITOR' | 'REVIEWER' | 'MEMBER';
+export type Role = 'VIEWER' | 'MEMBER' | 'MANAGER' | 'ADMIN';
 export interface Session {
   tokenHash: string;
   userId: number;
@@ -9,12 +9,14 @@ export interface Session {
   email: string;
   orgId: number | null;
   role: Role | null;
+  canPublish: boolean;
 }
 /** A problem the person can fix. Its message is shown to them. Any other error is hidden. */
 export class Problem extends Error {
   constructor(
     message: string,
     readonly code = 'BAD_INPUT',
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -61,7 +63,8 @@ export async function readSession(db: Db, token: string | undefined): Promise<Se
   if (!token) return null;
   const { rows } = await db.system((q) =>
     q.query<Session>(
-      `select s.token_hash as "tokenHash", u.id as "userId", u.name, u.email, m.org_id as "orgId", m.role
+      `select s.token_hash as "tokenHash", u.id as "userId", u.name, u.email, m.org_id as "orgId", m.role,
+            coalesce(m.role = 'ADMIN' or m.can_publish, false) as "canPublish"
      from sessions s join users u on u.id = s.user_id left join memberships m on m.org_id = s.org_id and m.user_id = u.id
      where s.token_hash = $1 and s.expires_at > now()`,
       [hashToken(token)],
@@ -176,7 +179,7 @@ export const switchOrg = (db: Db, me: Session, orgId: number) =>
 export const members = async (q: Q) =>
   (
     await q.query(
-      `select u.id, u.name, u.email, m.role, m.joined_at as "joinedAt" from memberships m join users u on u.id = m.user_id order by lower(u.name), u.id`,
+      `select u.id, u.name, u.email, m.role, m.role = 'ADMIN' or m.can_publish as "canPublish", m.joined_at as "joinedAt" from memberships m join users u on u.id = m.user_id order by lower(u.name), u.id`,
     )
   ).rows;
 export const invites = async (q: Q) =>
@@ -233,6 +236,13 @@ export async function setRole(q: Q, me: Session, userId: number, role: Role) {
   if (role !== 'ADMIN') await keepAnAdmin(q, userId);
   await q.query('update memberships set role = $1 where user_id = $2', [role, userId]);
   await log(q, me.orgId!, me.name, `changed ${p.name} from ${p.role.toLowerCase()} to ${role.toLowerCase()}`);
+}
+export async function setCanPublish(q: Q, me: Session, userId: number, on: boolean) {
+  const p = await person(q, userId);
+  if (p.role === 'ADMIN') throw new Problem('Admins can always publish.');
+  if (p.role === 'VIEWER' && on) throw new Problem('A viewer only reads. Change their role first.');
+  await q.query('update memberships set can_publish = $1 where user_id = $2', [on, userId]);
+  await log(q, me.orgId!, me.name, `${on ? 'let' : 'stopped'} ${p.name} ${on ? 'publish' : 'publishing'}`);
 }
 export async function removeMember(q: Q, me: Session, userId: number) {
   const p = await person(q, userId);
