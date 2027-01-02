@@ -3,6 +3,15 @@ import type { Db } from './db';
 import { tell } from './notices';
 import { carryOut, followUp, type Run } from './publishing';
 
+/** 2027-01-22 as 22 Jan 2027. */
+export const written = (on: string) =>
+  new Date(`${on}T00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
 const MAX_TRIES = 3;
 const RUN = 'id, org_id, item_id, user_id, answers, todo, result';
 
@@ -84,7 +93,7 @@ async function remind(db: Db) {
         q,
         due.org_id,
         item.users,
-        `"${item.name}" is due for review on ${item.on}.`,
+        `"${item.name}" is due for review on ${written(item.on)}.`,
         `item/${due.id}`,
         due.id,
       );
