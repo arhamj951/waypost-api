@@ -140,3 +140,9 @@ it('the database itself refuses to change a published version', async () => {
     db.system((q) => q.query(`update versions set content = '{}' where item_id = $1`, [id])),
   ).rejects.toThrow('cannot be changed');
 });
+
+it('says which value was wrong when a request is malformed', async () => {
+  const p = await founder();
+  const e = await p.fails('query($i: Int!) { item(id: $i) { name } }', { i: 'x' });
+  expect(e).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('$i') });
+});

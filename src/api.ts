@@ -45,7 +45,7 @@ export async function run(ctx: Ctx, source: string, variableValues?: Record<stri
   const errors = out.errors?.map((e: GraphQLError) => {
     const cause = e.originalError;
     if (cause instanceof Problem) return { message: cause.message, code: cause.code, ...cause.extra };
-    if (!cause) return { message: e.message, code: 'BAD_REQUEST' };
+    if (!cause || cause instanceof GraphQLError) return { message: e.message, code: 'BAD_REQUEST' };
     console.error(cause);
     return { message: 'Something went wrong on our side. Try again.', code: 'INTERNAL' };
   });
