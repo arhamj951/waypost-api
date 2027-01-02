@@ -5,6 +5,8 @@ export interface Ctx {
   db: Db;
   me: Session | null;
   setSession(token: string | null): void;
+  /** Start any background work that's waiting. Returns at once. */
+  wake(): void;
 }
 /** A signed-in person inside one of their organisations. */
 export interface Worker extends Session {
