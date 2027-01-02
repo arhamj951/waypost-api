@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
-import { SCHEMA } from './schema';
+import { MIGRATIONS } from './schema';
 
 export interface Q {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -24,10 +24,18 @@ const wrap = (tx: <T>(fn: (q: Q) => Promise<T>) => Promise<T>, close: () => Prom
   close,
 });
 
+/** Bring the database up to date. Each migration and its record are written together. */
+async function migrate(exec: (sql: string) => Promise<unknown[]>) {
+  await exec('create table if not exists migrations (id int primary key, at timestamptz not null default now())');
+  const done = (await exec('select id from migrations')).length;
+  for (let i = done; i < MIGRATIONS.length; i++)
+    await exec(`begin; ${MIGRATIONS[i]}; insert into migrations (id) values (${i + 1}); commit;`);
+}
+
 /** PostgreSQL that runs inside Node. Give it a folder to keep data, or nothing for a throwaway database. */
 export async function openLocal(folder?: string): Promise<Db> {
   const db = new PGlite(folder);
-  await db.exec(SCHEMA);
+  await migrate((sql) => db.exec(sql).then((r) => r.at(-1)?.rows ?? []));
   return wrap(
     (fn) => db.transaction((tx) => fn(tx as unknown as Q)),
     () => db.close(),
@@ -37,7 +45,7 @@ export async function openLocal(folder?: string): Promise<Db> {
 /** A normal PostgreSQL server. */
 export async function openServer(url: string): Promise<Db> {
   const pool = new pg.Pool({ connectionString: url, max: 10 });
-  await pool.query(SCHEMA);
+  await migrate((sql) => pool.query(sql).then((r) => (Array.isArray(r) ? r.at(-1) : r).rows));
   return wrap(
     async (fn) => {
       const c = await pool.connect();

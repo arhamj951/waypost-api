@@ -2,7 +2,7 @@
  * Every table that belongs to an organisation has row-level security. Requests run as waypost_app, which
  * can only see rows of the organisation set for that transaction. A forgotten WHERE can't leak data.
  */
-export const SCHEMA = /* sql */ `
+const ACCOUNTS = /* sql */ `
 do $$ begin
   if not exists (select from pg_roles where rolname = 'waypost_app') then create role waypost_app nologin; end if;
   execute format('grant waypost_app to %I', current_user);
@@ -68,3 +68,103 @@ grant select, insert, delete on invites to waypost_app;
 grant select, insert on activity to waypost_app;
 grant select (id, name, email) on users to waypost_app;
 `;
+
+/** Viewer, member, manager, admin. Publishing is a separate permission, which admins always have. */
+const ROLES = /* sql */ `
+alter table memberships drop constraint if exists memberships_role_check;
+alter table invites drop constraint if exists invites_role_check;
+update memberships set role = case role when 'MEMBER' then 'VIEWER' when 'REVIEWER' then 'MEMBER' when 'EDITOR' then 'MANAGER' else role end;
+update invites set role = case role when 'MEMBER' then 'VIEWER' when 'REVIEWER' then 'MEMBER' when 'EDITOR' then 'MANAGER' else role end;
+alter table memberships add constraint memberships_role_check check (role in ('VIEWER','MEMBER','MANAGER','ADMIN'));
+alter table invites add constraint invites_role_check check (role in ('VIEWER','MEMBER','MANAGER','ADMIN'));
+alter table memberships add column can_publish boolean not null default false;
+`;
+
+const LIBRARY = /* sql */ `
+create table items (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  kind text not null check (kind in ('PATHWAY','DOCUMENT')),
+  type text not null check (type in ('PATHWAY','DOCUMENT','PROTOCOL','POLICY','PROCEDURE','GUIDELINE')),
+  name text not null check (length(name) between 1 and 140),
+  other_names text[] not null default '{}',
+  labels text[] not null default '{}',
+  summary text not null default '',
+  status text not null default 'UNPUBLISHED' check (status in ('UNPUBLISHED','PUBLISHED')),
+  archived boolean not null default false,
+  requested boolean not null default false,
+  review_on date,
+  created_by int not null references users,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((kind = 'PATHWAY') = (type = 'PATHWAY'))
+);
+create table versions (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  state text not null check (state in ('DRAFT','LIVE','PAST')),
+  number text,
+  content jsonb not null,
+  revision int not null,
+  notes text not null default '',
+  authors jsonb not null default '[]',
+  attached jsonb not null default '[]',
+  published_by int references users,
+  published_at timestamptz,
+  check ((state = 'DRAFT') = (number is null)),
+  unique (item_id, number)
+);
+create unique index one_draft on versions (item_id) where state = 'DRAFT';
+create unique index one_live on versions (item_id) where state = 'LIVE';
+create table saves (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  version_id int not null references versions on delete cascade,
+  revision int not null,
+  content jsonb not null,
+  user_id int not null references users,
+  why text not null default '',
+  at timestamptz not null default now(),
+  unique (item_id, revision)
+);
+create table item_people (
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  user_id int not null references users on delete cascade,
+  role text not null check (role in ('OWNER','EDITOR','COMMENTER','VIEWER')),
+  primary key (item_id, user_id)
+);
+create table stars (
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  user_id int not null references users on delete cascade,
+  primary key (item_id, user_id)
+);
+create index items_org on items (org_id, updated_at desc);
+
+-- Once a version is live its content can't change, whatever the code above it does.
+create function keep_published() returns trigger language plpgsql as $$ begin
+  if old.state <> 'DRAFT' and (new.content, new.number, new.notes, new.authors, new.attached, new.item_id) is distinct from (old.content, old.number, old.notes, old.authors, old.attached, old.item_id)
+  then raise exception 'A published version cannot be changed'; end if;
+  return new;
+end $$;
+create trigger keep_published before update on versions for each row execute function keep_published();
+${ownOrg('items', 'select, insert, update')}
+${ownOrg('versions', 'select, insert, update')}
+${ownOrg('saves', 'select, insert')}
+${ownOrg('item_people', 'select, insert, update, delete')}
+${ownOrg('stars', 'select, insert, delete')}
+grant select (can_publish), update (can_publish) on memberships to waypost_app;
+`;
+
+/** Turn on row-level security, so waypost_app only reaches rows of the current organisation. */
+function ownOrg(table: string, rights: string) {
+  return `alter table ${table} enable row level security;
+create policy own_org on ${table} using (org_id = nullif(current_setting('app.org', true), '')::int);
+grant ${rights} on ${table} to waypost_app;`;
+}
+
+/** Run in order, once each. Add to the end and never edit one that has shipped. */
+export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY];

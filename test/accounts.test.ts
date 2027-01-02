@@ -1,44 +1,6 @@
-import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLocal, type Db } from '../src/db';
-import { makeServer } from '../src/http';
+import { describe, expect, it } from 'vitest';
+import { db, Person, url } from './helpers';
 
-let db: Db, url: string, server: ReturnType<typeof makeServer>;
-beforeAll(async () => {
-  db = await openLocal();
-  server = makeServer(db);
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/graphql`;
-});
-afterAll(async () => {
-  server.close();
-  await db.close();
-});
-
-/** A browser, more or less: it keeps its own cookie. */
-class Person {
-  cookie = '';
-  async call(query: string, variables?: object) {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: this.cookie },
-      body: JSON.stringify({ query, variables }),
-    });
-    const set = r.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0];
-    return r.json() as Promise<{ data: any; errors?: { message: string; code: string }[] }>;
-  }
-  async ok(query: string, variables?: object) {
-    const r = await this.call(query, variables);
-    if (r.errors) throw new Error(r.errors[0].message);
-    return r.data;
-  }
-  async fails(query: string, variables?: object) {
-    const r = await this.call(query, variables);
-    if (!r.errors) throw new Error('expected a failure');
-    return r.errors[0];
-  }
-}
 const PASSWORD = 'a long enough one';
 let count = 0;
 const founder = async (organisation = 'Org ' + ++count) => {
@@ -137,12 +99,12 @@ describe('invites', () => {
   it('lets a new person join with the role they were given, once', async () => {
     const admin = await founder('Birch Clinic'),
       x = new Person();
-    const { invite } = await admin.ok('mutation { invite(email: "New@Example.com", role: EDITOR) }');
+    const { invite } = await admin.ok('mutation { invite(email: "New@Example.com", role: MANAGER) }');
     expect(
       (await x.ok(`{ invitePreview(token: "${invite}") { organisation email role hasAccount } }`)).invitePreview,
-    ).toEqual({ organisation: 'Birch Clinic', email: 'new@example.com', role: 'EDITOR', hasAccount: false });
+    ).toEqual({ organisation: 'Birch Clinic', email: 'new@example.com', role: 'MANAGER', hasAccount: false });
     await x.ok(`mutation { acceptInvite(token: "${invite}", name: "New Person", password: "${PASSWORD}") }`);
-    expect((await x.ok(ME)).me.organisation).toMatchObject({ name: 'Birch Clinic', role: 'EDITOR' });
+    expect((await x.ok(ME)).me.organisation).toMatchObject({ name: 'Birch Clinic', role: 'MANAGER' });
     expect(
       (
         await new Person().fails(
@@ -155,7 +117,7 @@ describe('invites', () => {
     const a = await founder('First'),
       b = await founder('Second'),
       x = new Person();
-    const { invite } = await b.ok(`mutation { invite(email: "${a.email}", role: REVIEWER) }`);
+    const { invite } = await b.ok(`mutation { invite(email: "${a.email}", role: MEMBER) }`);
     await x.fails(`mutation { acceptInvite(token: "${invite}", name: "Impostor", password: "made up password") }`);
     await x.ok(`mutation { acceptInvite(token: "${invite}", password: "${PASSWORD}") }`);
     const { me } = await x.ok(ME);
@@ -193,7 +155,7 @@ describe('invites', () => {
 describe('teams', () => {
   it('only lets admins invite, change roles, remove people and read the log', async () => {
     const admin = await founder(),
-      editor = await join(admin, 'EDITOR'),
+      editor = await join(admin, 'MANAGER'),
       member = await join(admin);
     for (const q of [
       'mutation { invite(email: "a@example.com", role: ADMIN) }',
