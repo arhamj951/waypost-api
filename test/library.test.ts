@@ -1,27 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { db, founder, join, type Person } from './helpers';
-
-const step = (id: string, more: object = {}) => ({
-  id,
-  track: id,
-  kind: 'step',
-  title: id,
-  x: 0,
-  y: 0,
-  w: 180,
-  h: 60,
-  ...more,
-});
-const arrow = (from: string, to: string) => ({ id: `${from}-${to}`, from, to });
-const create = async (p: Person, type = 'PATHWAY', name = 'Welcome visit'): Promise<number> =>
-  (await p.ok('mutation($t: ItemType!, $n: String!) { createItem(type: $t, name: $n) }', { t: type, n: name }))
-    .createItem;
-const SAVE = `mutation($i: Int!, $b: Int!, $c: JSON!, $f: Boolean) { savePathway(itemId: $i, base: $b, changes: $c, force: $f) { revision content } }`;
-const save = (p: Person, i: number, b: number, c: object, f = false) =>
-  p.ok(SAVE, { i, b, c, f }).then((d) => d.savePathway);
-const draft = (p: Person, id: number) =>
-  p.ok(`{ version(itemId: ${id}, which: DRAFT) { revision content } }`).then((d) => d.version);
-const names = (p: Person, args = '') => p.ok(`{ items${args} { name } }`).then((d) => d.items.map((i: any) => i.name));
+import { arrow, create, db, draft, founder, join, names, save, SAVE, step } from './helpers';
 
 describe('library', () => {
   it('finds items by name, other name and label, and keeps stars personal', async () => {

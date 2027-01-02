@@ -74,3 +74,26 @@ export const founder = async () => {
   return arrive(org.rows[0].id, 'ADMIN');
 };
 export const join = (admin: Someone, role = 'MEMBER') => arrive(admin.orgId, role);
+
+export const step = (id: string, more: object = {}) => ({
+  id,
+  track: id,
+  kind: 'step',
+  title: id,
+  x: 0,
+  y: 0,
+  w: 180,
+  h: 60,
+  ...more,
+});
+export const arrow = (from: string, to: string) => ({ id: `${from}-${to}`, from, to });
+export const create = async (p: Person, type = 'PATHWAY', name = 'Welcome visit'): Promise<number> =>
+  (await p.ok('mutation($t: ItemType!, $n: String!) { createItem(type: $t, name: $n) }', { t: type, n: name }))
+    .createItem;
+export const SAVE = `mutation($i: Int!, $b: Int!, $c: JSON!, $f: Boolean) { savePathway(itemId: $i, base: $b, changes: $c, force: $f) { revision content } }`;
+export const save = (p: Person, i: number, b: number, c: object, f = false) =>
+  p.ok(SAVE, { i, b, c, f }).then((d) => d.savePathway);
+export const draft = (p: Person, id: number) =>
+  p.ok(`{ version(itemId: ${id}, which: DRAFT) { revision content } }`).then((d) => d.version);
+export const names = (p: Person, args = '') =>
+  p.ok(`{ items${args} { name } }`).then((d) => d.items.map((i: any) => i.name));
