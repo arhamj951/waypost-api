@@ -136,9 +136,16 @@ export function tidy(p: Pathway): Pathway {
   const groups = new Set(p.steps.filter((s) => s.kind === 'group').map((s) => s.id));
   const ids = new Set(p.steps.map((s) => s.id));
   if (ids.size < p.steps.length) bad('Every step and arrow needs its own id.');
+  // Two steps can't share a tracking number. The one that came first keeps it.
+  const seen = new Set<string>();
+  const unique = p.steps.map((s) => {
+    const track = seen.has(s.track) ? s.id : s.track;
+    seen.add(track);
+    return track === s.track ? s : { ...s, track };
+  });
   return {
     ...p,
-    steps: p.steps.map((s) => (s.parent && (!groups.has(s.parent) || s.kind === 'group') ? { ...s, parent: null } : s)),
+    steps: unique.map((s) => (s.parent && (!groups.has(s.parent) || s.kind === 'group') ? { ...s, parent: null } : s)),
     arrows: p.arrows.filter((a) => ids.has(a.from) && ids.has(a.to)),
   };
 }

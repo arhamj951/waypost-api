@@ -1,10 +1,11 @@
 import { buildSchema, graphql, GraphQLError, type GraphQLObjectType } from 'graphql';
 import { Problem } from './accounts';
 import type { Ctx, Module } from './context';
+import { history } from './history';
 import { library } from './library';
 import { team } from './team';
 
-const MODULES: Module[] = [team, library];
+const MODULES: Module[] = [team, library, history];
 
 export const schema = buildSchema(MODULES.map((m) => m.types).join('\n'));
 for (const m of MODULES)
