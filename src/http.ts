@@ -3,6 +3,7 @@ import { readSession, SESSION_DAYS } from './accounts';
 import { run } from './api';
 import type { Db } from './db';
 import { work } from './jobs';
+import { stream } from './live';
 
 const COOKIE = 'waypost_session',
   MAX_BODY = 1_000_000;
@@ -30,6 +31,8 @@ export const makeServer = (db: Db, { secure = false } = {}) =>
       res.end(JSON.stringify(data));
     };
     try {
+      if (req.method === 'GET' && req.url?.startsWith('/api/live?'))
+        return await stream(db, await readSession(db, cookie(req)), req, res);
       if (req.method !== 'POST' || req.url !== '/api/graphql')
         return send(404, { errors: [{ message: 'Not found', code: 'NOT_FOUND' }] });
       // Browsers can't send JSON to another site without permission, which we never give. With SameSite cookies, that stops forged requests.
@@ -50,6 +53,7 @@ export const makeServer = (db: Db, { secure = false } = {}) =>
           {
             db,
             me,
+            tab: String(req.headers['x-tab'] ?? '').slice(0, 64),
             wake: () => void work(db),
             setSession: (t) =>
               res.setHeader(

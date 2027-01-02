@@ -15,6 +15,7 @@ async function pass(db: Db) {
   for (let run = await claim(db); run; run = await claim(db)) await carryOut(db, run);
   await finishFollowUps(db);
   await remind(db);
+  await remindApprovers(db);
 }
 
 /** Take one due run. SKIP LOCKED lets several servers share the queue without taking the same run. */
@@ -85,5 +86,31 @@ async function remind(db: Db) {
         `item/${due.id}`,
         due.id,
       );
+    });
+}
+
+/** Once a week, remind people who haven't answered a request for approval. */
+async function remindApprovers(db: Db) {
+  const due = `a.state = 'WAITING' and a.reminded_at < now() - interval '7 days' and v.state = 'DRAFT'`;
+  const { rows } = await db.system((q) =>
+    q.query<{ org_id: number }>(
+      `select distinct a.org_id from approvals a join versions v on v.id = a.version_id where ${due}`,
+    ),
+  );
+  for (const { org_id } of rows)
+    await db.org(org_id, async (q) => {
+      const late = await q.query<{ user_id: number; item_id: number; name: string }>(
+        `update approvals a set reminded_at = now() from versions v, items i
+         where v.id = a.version_id and i.id = a.item_id and ${due} returning a.user_id, a.item_id, i.name`,
+      );
+      for (const l of late.rows)
+        await tell(
+          q,
+          org_id,
+          [l.user_id],
+          `"${l.name}" is still waiting for your approval.`,
+          `item/${l.item_id}`,
+          l.item_id,
+        );
     });
 }

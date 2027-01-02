@@ -4,6 +4,8 @@ import type { Db, Q } from './db';
 export interface Ctx {
   db: Db;
   me: Session | null;
+  /** The browser tab that sent this, so a lock can belong to one tab. */
+  tab: string;
   setSession(token: string | null): void;
   /** Start any background work that's waiting. Returns at once. */
   wake(): void;
@@ -12,6 +14,7 @@ export interface Ctx {
 export interface Worker extends Session {
   orgId: number;
   role: Role;
+  tab: string;
 }
 export type Resolver = (args: any, ctx: Ctx) => unknown;
 export interface Module {
@@ -30,7 +33,7 @@ export const inOrg = <T>(ctx: Ctx, roles: Role[] | 'ANY', fn: (q: Q, me: Worker)
   if (!me.orgId || !me.role) throw new Problem('Join or create an organisation first.', 'NO_ORG');
   if (roles !== 'ANY' && !roles.includes(me.role))
     throw new Problem(roles.length === 1 ? 'Only an admin can do that.' : "Your role can't do that.", 'FORBIDDEN');
-  return ctx.db.org(me.orgId, (q) => fn(q, me as Worker));
+  return ctx.db.org(me.orgId, (q) => fn(q, { ...me, tab: ctx.tab } as Worker));
 };
 export const done = async (p: Promise<unknown>) => {
   await p;

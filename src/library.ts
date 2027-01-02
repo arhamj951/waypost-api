@@ -13,6 +13,7 @@ import {
 } from './content';
 import { done, inOrg, iso, type Module, type Worker } from './context';
 import type { Q } from './db';
+import { checkLock } from './locks';
 
 export type ItemRole = 'OWNER' | 'EDITOR' | 'COMMENTER' | 'VIEWER';
 export interface Item {
@@ -523,5 +524,6 @@ export async function writable(q: Q, me: Worker, itemId: number, kind?: Item['ki
   const { item } = await open(q, me, itemId, 'canEdit');
   if (kind && item.kind !== kind) throw new Problem(`This isn't a ${kind.toLowerCase()}.`);
   if (item.archived) throw new Problem('Bring this back from the archive before you edit it.');
+  await checkLock(q, me, itemId);
   return item;
 }

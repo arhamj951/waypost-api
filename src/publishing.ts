@@ -4,6 +4,7 @@ import { attachedItems, isPathway, same, type Content, type Pathway } from './co
 import { done, inOrg, iso, type Module, type Worker } from './context';
 import type { Db, Q } from './db';
 import { addSave, draftOf, open, words, writable, type Version } from './library';
+import { announce } from './live';
 import { tell } from './notices';
 
 const BUMPS = ['PATCH', 'MINOR', 'MAJOR'] as const;
@@ -313,6 +314,7 @@ export async function carryOut(db: Db, run: Run) {
         orgId: run.org_id,
         role: person.role,
         canPublish: person.can,
+        tab: '',
       };
       const a = run.answers;
       // Always lock in the same order, so two releases that share an attachment queue up and never deadlock.
@@ -344,6 +346,8 @@ export async function carryOut(db: Db, run: Run) {
     if (!(e instanceof Problem)) console.error(e);
     await fail(e instanceof Problem ? e.message : GENERIC);
   }
+  for (const id of [run.item_id, ...run.answers.alsoPublish])
+    announce({ itemId: id, what: 'published', by: '', tab: '' });
 }
 
 /** Do one follow-up, and cross it off in the same transaction. A retry can't repeat one that finished. */
