@@ -2,16 +2,31 @@ import { buildSchema, graphql, GraphQLError, type GraphQLObjectType } from 'grap
 import { Problem } from './accounts';
 import type { Ctx, Module } from './context';
 import { history } from './history';
+import { asking } from './ask';
 import { builder } from './builder';
 import { library } from './library';
 import { announce } from './live';
 import { locks } from './locks';
 import { notices } from './notices';
 import { publishing } from './publishing';
+import { quizzes } from './quizzes';
 import { review } from './review';
+import { sharing } from './sharing';
 import { team } from './team';
 
-const MODULES: Module[] = [team, library, history, notices, publishing, locks, review, builder];
+const MODULES: Module[] = [
+  team,
+  library,
+  history,
+  notices,
+  publishing,
+  locks,
+  review,
+  builder,
+  quizzes,
+  asking,
+  sharing,
+];
 
 export const schema = buildSchema(MODULES.map((m) => m.types).join('\n'));
 for (const m of MODULES)

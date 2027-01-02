@@ -5,6 +5,7 @@ import {
   founder,
   join,
   newKey,
+  notices,
   publish,
   PUBLISH,
   ready,
@@ -16,7 +17,6 @@ import {
   type Someone,
 } from './helpers';
 
-const notices = async (p: Someone) => (await p.ok('{ notices { text } }')).notices.map((n: any) => n.text);
 const rename = (title: string) => ({ steps: [step('a', { title })] });
 
 describe('comments', () => {

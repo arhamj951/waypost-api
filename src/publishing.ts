@@ -22,6 +22,8 @@ export interface Answers {
   notify: 'NOBODY' | 'CONTRIBUTORS' | 'EVERYONE';
   alsoPublish: number[];
   scheduleFor: string | null;
+  /** Quizzes to give people once it's live. */
+  assign: { quizId: number; userIds: number[]; dueOn: string | null }[];
 }
 /** Something to put right, and the wizard step where it's put right. */
 export interface Issue {
@@ -65,6 +67,13 @@ async function parseAnswers(q: Q, raw: any): Promise<Answers> {
     notify: ['NOBODY', 'EVERYONE'].includes(raw?.notify) ? raw.notify : 'CONTRIBUTORS',
     alsoPublish: ints(raw?.alsoPublish),
     scheduleFor: at && !isNaN(+at) ? at.toISOString() : null,
+    assign: (Array.isArray(raw?.assign) ? raw.assign.slice(0, 20) : [])
+      .filter((x: any) => Number.isInteger(x?.quizId))
+      .map((x: any) => ({
+        quizId: x.quizId,
+        userIds: ints(x.userIds).filter((id) => people.has(id)),
+        dueOn: day(x.dueOn),
+      })),
   };
 }
 
@@ -424,6 +433,7 @@ async function prepare(q: Q, me: Worker, itemId: number) {
     notify: 'CONTRIBUTORS',
     alsoPublish: [],
     scheduleFor: null,
+    assign: [],
   };
   return {
     canPublish: access.canPublish,

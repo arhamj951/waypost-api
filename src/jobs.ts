@@ -1,3 +1,4 @@
+import { forgetOldQuestions } from './ask';
 import type { Db } from './db';
 import { tell } from './notices';
 import { carryOut, followUp, type Run } from './publishing';
@@ -16,6 +17,7 @@ async function pass(db: Db) {
   await finishFollowUps(db);
   await remind(db);
   await remindApprovers(db);
+  await forgetOldQuestions(db);
 }
 
 /** Take one due run. SKIP LOCKED lets several servers share the queue without taking the same run. */

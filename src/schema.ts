@@ -266,6 +266,109 @@ ${ownOrg('approvals', 'select, insert, update, delete')}
 ${ownOrg('locks', 'select, insert, update, delete')}
 `;
 
+const LEARNING = /* sql */ `
+create table quizzes (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  name text not null,
+  archived boolean not null default false,
+  created_by int not null references users
+);
+create table questions (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  quiz_id int not null references quizzes on delete cascade,
+  pos int not null,
+  text text not null,
+  choices jsonb not null,
+  -- Set aside after an edit, and kept because somebody was asked it.
+  retired boolean not null default false
+);
+create table assignments (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  quiz_id int not null references quizzes on delete cascade,
+  user_id int not null references users on delete cascade,
+  version_id int not null references versions on delete cascade,
+  due_on date,
+  assigned_by int not null references users,
+  at timestamptz not null default now(),
+  unique (quiz_id, user_id, version_id)
+);
+create table attempts (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  quiz_id int not null references quizzes on delete cascade,
+  assignment_id int references assignments on delete set null,
+  user_id int not null references users on delete cascade,
+  n int not null,
+  question_ids int[] not null,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  score int,
+  unique (quiz_id, user_id, n)
+);
+create unique index one_open_attempt on attempts (quiz_id, user_id) where finished_at is null;
+create table answers (
+  org_id int not null references orgs on delete cascade,
+  attempt_id int not null references attempts on delete cascade,
+  question_id int not null references questions,
+  choice int not null,
+  is_right boolean not null,
+  at timestamptz not null default now(),
+  primary key (attempt_id, question_id)
+);
+${ownOrg('quizzes', 'select, insert, update')}
+${ownOrg('questions', 'select, insert, update, delete')}
+${ownOrg('assignments', 'select, insert, delete')}
+${ownOrg('attempts', 'select, insert, update')}
+${ownOrg('answers', 'select, insert')}
+`;
+
+const ASKING = /* sql */ `
+alter table orgs add column ask_on boolean not null default false;
+grant update (ask_on) on orgs to waypost_app;
+create table passages (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  version_id int not null references versions on delete cascade,
+  track text,
+  title text not null,
+  text text not null,
+  search tsvector not null
+);
+create index passages_search on passages using gin (search);
+create table asks (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  user_id int not null references users on delete cascade,
+  question text not null,
+  found boolean not null,
+  answer text not null,
+  sources jsonb not null,
+  at timestamptz not null default now()
+);
+create index asks_recent on asks (user_id, at);
+${ownOrg('passages', 'select, insert, delete')}
+${ownOrg('asks', 'select, insert')}
+`;
+
+const SHARING = /* sql */ `
+create table share_links (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  which text not null check (which in ('DRAFT','LIVE')),
+  token_hash text not null unique,
+  created_by int not null references users,
+  opened int not null default 0,
+  at timestamptz not null default now()
+);
+${ownOrg('share_links', 'select, insert, delete')}
+`;
+
 /** Turn on row-level security, so waypost_app only reaches rows of the current organisation. */
 function ownOrg(table: string, rights: string) {
   return `alter table ${table} enable row level security;
@@ -274,4 +377,4 @@ grant ${rights} on ${table} to waypost_app;`;
 }
 
 /** Run in order, once each. Add to the end and never edit one that has shipped. */
-export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY, PUBLISHING, TEAMWORK];
+export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY, PUBLISHING, TEAMWORK, LEARNING, ASKING, SHARING];
