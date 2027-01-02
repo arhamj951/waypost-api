@@ -2,18 +2,28 @@ import { buildSchema, graphql, GraphQLError, type GraphQLObjectType } from 'grap
 import { Problem } from './accounts';
 import type { Ctx, Module } from './context';
 import { history } from './history';
+import { builder } from './builder';
 import { library } from './library';
+import { announce } from './live';
+import { locks } from './locks';
 import { notices } from './notices';
 import { publishing } from './publishing';
+import { review } from './review';
 import { team } from './team';
 
-const MODULES: Module[] = [team, library, history, notices, publishing];
+const MODULES: Module[] = [team, library, history, notices, publishing, locks, review, builder];
 
 export const schema = buildSchema(MODULES.map((m) => m.types).join('\n'));
 for (const m of MODULES)
   for (const type of ['Query', 'Mutation'] as const)
     for (const [name, fn] of Object.entries(m[type] ?? {}))
-      (schema.getType(type) as GraphQLObjectType).getFields()[name].resolve = (_src, args, ctx) => fn(args, ctx);
+      (schema.getType(type) as GraphQLObjectType).getFields()[name].resolve = async (_src, args, ctx: Ctx) => {
+        const out = await fn(args, ctx);
+        // Once a change to an item is stored, other open tabs hear about it.
+        if (type === 'Mutation' && args.itemId)
+          announce({ itemId: args.itemId, what: name, by: ctx.me?.name ?? '', tab: ctx.tab });
+        return out;
+      };
 
 export async function run(ctx: Ctx, source: string, variableValues?: Record<string, unknown>) {
   const out = await graphql({ schema, source, variableValues, contextValue: ctx });

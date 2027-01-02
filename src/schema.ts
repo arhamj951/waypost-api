@@ -215,6 +215,57 @@ ${ownOrg('notices', 'select, insert, update')}
 ${ownOrg('reminders_sent', 'select, insert')}
 `;
 
+const TEAMWORK = /* sql */ `
+alter table orgs add column resolve_comments boolean not null default false;
+alter table orgs enable row level security;
+create policy own_org on orgs using (id = nullif(current_setting('app.org', true), '')::int);
+grant select, update (resolve_comments) on orgs to waypost_app;
+alter table items add column needs_approval boolean not null default false;
+create table comments (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  parent_id int references comments on delete cascade,
+  -- The step's tracking number, so a comment stays with its step from version to version. Null means the whole item.
+  track text,
+  user_id int not null references users,
+  text text not null check (length(text) between 1 and 4000),
+  urgency text not null default 'NORMAL' check (urgency in ('LOW','NORMAL','HIGH')),
+  assignee_id int references users,
+  resolved_by int references users,
+  resolved_at timestamptz,
+  at timestamptz not null default now()
+);
+create index comments_item on comments (item_id, id);
+create table approvals (
+  id int generated always as identity primary key,
+  org_id int not null references orgs on delete cascade,
+  item_id int not null references items on delete cascade,
+  version_id int not null references versions on delete cascade,
+  user_id int not null references users on delete cascade,
+  asked_by int not null references users,
+  state text not null default 'WAITING' check (state in ('WAITING','APPROVED','CHANGES')),
+  feedback text not null default '' check (length(feedback) <= 2000),
+  -- The draft's revision when they answered. A later edit means they haven't seen the latest.
+  revision int,
+  asked_at timestamptz not null default now(),
+  reminded_at timestamptz not null default now(),
+  answered_at timestamptz,
+  unique (version_id, user_id)
+);
+create table locks (
+  item_id int primary key references items on delete cascade,
+  org_id int not null references orgs on delete cascade,
+  user_id int not null references users on delete cascade,
+  tab text not null,
+  timed boolean not null,
+  active_at timestamptz not null default now()
+);
+${ownOrg('comments', 'select, insert, update, delete')}
+${ownOrg('approvals', 'select, insert, update, delete')}
+${ownOrg('locks', 'select, insert, update, delete')}
+`;
+
 /** Turn on row-level security, so waypost_app only reaches rows of the current organisation. */
 function ownOrg(table: string, rights: string) {
   return `alter table ${table} enable row level security;
@@ -223,4 +274,4 @@ grant ${rights} on ${table} to waypost_app;`;
 }
 
 /** Run in order, once each. Add to the end and never edit one that has shipped. */
-export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY, PUBLISHING];
+export const MIGRATIONS = [ACCOUNTS, ROLES, LIBRARY, PUBLISHING, TEAMWORK];

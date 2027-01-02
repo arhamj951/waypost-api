@@ -22,10 +22,11 @@ afterAll(async () => {
 /** A browser, more or less: it keeps its own cookie. */
 export class Person {
   cookie = '';
+  tab = 'tab-1';
   async call(query: string, variables?: object) {
     const r = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: this.cookie },
+      headers: { 'content-type': 'application/json', cookie: this.cookie, 'x-tab': this.tab },
       body: JSON.stringify({ query, variables }),
     });
     const set = r.headers.get('set-cookie');
